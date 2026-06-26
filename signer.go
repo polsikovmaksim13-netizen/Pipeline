@@ -14,14 +14,25 @@ func ExecutePipeline(jobs ...job) {
 	if len(jobs) == 0 {
 		return
 	}
-
+	var wg sync.WaitGroup
 	in := make(chan interface{})
+	curIn := in
+
 	for _, j := range jobs {
 		out := make(chan interface{})
-		go j(in, out)
-		in = out
+		jobFunc := j
+		inChan := curIn
+		outChan := out
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			jobFunc(inChan, outChan)
+			close(outChan)
+		}()
+		curIn = out
 	}
 	close(in)
+	wg.Wait()
 }
 
 func SingleHash(in, out chan interface{}) {
@@ -52,7 +63,6 @@ func SingleHash(in, out chan interface{}) {
 		}(data)
 	}
 	wg.Wait()
-	close(out)
 }
 func MultiHash(in, out chan interface{}) {
 	var wg sync.WaitGroup
@@ -76,7 +86,6 @@ func MultiHash(in, out chan interface{}) {
 		}(data.(string))
 	}
 	wg.Wait()
-	close(out)
 }
 func CombineResults(in, out chan interface{}) {
 	res := make([]string, 0)
@@ -86,5 +95,4 @@ func CombineResults(in, out chan interface{}) {
 	sort.Strings(res)
 	result := strings.Join(res, "_")
 	out <- result
-	close(out)
 }
